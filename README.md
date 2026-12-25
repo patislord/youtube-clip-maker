@@ -1,0 +1,77 @@
+# YouTube Clip Maker
+
+A Microsoft Edge / Google Chrome extension for Windows that downloads just the part of a YouTube video you want. Type a start and end time under the video, and that section is saved as an MP4 in your Downloads folder.
+
+The interface is in Turkish. Turkish instructions: [OKUBENİ.md](OKUBENİ.md).
+
+## Features
+
+- Downloads only the selected section, not the whole video
+- Start and end times can be typed (`1:23`, `83`, `1:02:03`, `1:23.5`) or taken from the current playback position
+- Original aspect ratio, or vertical 9:16 for Shorts, Reels and TikTok, with an adjustable crop position and live preview
+- 1080p, 720p or the highest available quality, including 4K (vertical clips are at most 1080x1920)
+- H.264 + AAC output that plays almost everywhere
+- Downloads continue in the background, even if the tab is closed
+- The panel is toggled from the toolbar icon
+
+## Requirements
+
+- 64-bit Windows (tested on Windows 11 with Edge)
+- Microsoft Edge or Google Chrome, version 116 or newer
+- [Node.js](https://nodejs.org), a current LTS release (tested with version 24)
+- About 200 MB of disk space for the helper (roughly 400 MB during setup)
+
+## Installation
+
+1. Download or clone this repository to a permanent location.
+2. Run `yardimci\kur.bat`. It downloads yt-dlp and ffmpeg, verifies their checksums, and registers the helper for the current Windows user. No administrator rights are needed.
+3. Open `edge://extensions` or `chrome://extensions` and turn on **Developer mode**.
+4. Click **Load unpacked** and select the `eklenti` folder.
+5. Pin the extension to the toolbar and refresh any open YouTube tabs.
+
+If you move the folder later, run `kur.bat` again and load the extension from its new location. The helper only accepts connections from the extension ID, which is derived from the folder path.
+
+## Usage
+
+1. Open a YouTube video and click the extension icon. The panel appears under the player.
+2. Enter **Başlangıç** (start) and **Bitiş** (end), or press **Şu an** (now) to use the current position.
+3. Choose **Format** and **Kalite** (quality). For vertical clips, **Kırpma yeri** moves the crop left or right.
+4. Click **Klibi indir** (download clip). **Klasörde göster** then shows the file in Explorer.
+
+## How it works
+
+A browser extension cannot easily fetch and merge YouTube's separate audio and video streams, so the work is split in two:
+
+| Part | Role |
+|---|---|
+| `eklenti/panel.js` | The panel shown under the player |
+| `eklenti/time.js` | Time parsing and formatting |
+| `eklenti/background.js` | Connects the panel to the helper through native messaging |
+| `yardimci/host.js` | Local helper: finds the streams with yt-dlp, then cuts, crops and encodes with ffmpeg |
+| `yardimci/kur.ps1` | Installer, started by `kur.bat` |
+
+The helper is installed to `%LOCALAPPDATA%\YouTubeKlipAlici`. It runs only while a request is being handled.
+
+## Troubleshooting
+
+- **"Yardımcı program bulunamadı"** (helper not found): run `yardimci\kur.bat` again.
+- **"YouTube'un reklam süresi bekleniyor"** (waiting for the ad period): this is normal. On videos with ads, YouTube only opens the file after a few seconds.
+- **Downloads stop working after a YouTube change:** the helper updates yt-dlp and retries once when a lookup fails. If that does not help, delete `yt-dlp.exe` from the helper folder and run `kur.bat` again.
+
+## Limitations
+
+Live streams, the Shorts player, and private, members-only, age-restricted or DRM-protected videos are not supported.
+
+## Uninstalling
+
+1. Remove the extension from the browser.
+2. Delete `%LOCALAPPDATA%\YouTubeKlipAlici`.
+3. Delete these registry keys:
+   - `HKCU\Software\Microsoft\Edge\NativeMessagingHosts\com.youtube_klip_alici`
+   - `HKCU\Software\Google\Chrome\NativeMessagingHosts\com.youtube_klip_alici`
+
+## Legal
+
+YouTube's Terms of Service restrict downloading without permission. Only download videos you own or have the right to use. This project is not affiliated with YouTube or Google.
+
+[yt-dlp](https://github.com/yt-dlp/yt-dlp) and [ffmpeg](https://ffmpeg.org) are separate projects with their own licenses. They are downloaded during setup and are not included in this repository.

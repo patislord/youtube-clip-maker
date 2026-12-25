@@ -1,0 +1,18 @@
+{
+  "manifest_version": 3,
+  "name": "YouTube Klip Alıcı",
+  "version": "2.0.0",
+  "description": "YouTube videosunda başlangıç ve bitişi yaz, o aralığı yatay veya 9:16 dikey video olarak indir.",
+  "minimum_chrome_version": "116",
+  "icons": { "16": "icons/16.png", "48": "icons/48.png", "128": "icons/128.png" },
+  "permissions": ["nativeMessaging"],
+  "action": { "default_title": "Klip panelini aç / kapat" },
+  "background": { "service_worker": "background.js" },
+  "content_scripts": [
+    {
+      "matches": ["https://www.youtube.com/*"],
+      "js": ["time.js", "panel.js"],
+      "run_at": "document_idle"
+    }
+  ]
+}
