@@ -20,7 +20,10 @@ Eklenti simgesine basınca YouTube videosunun altında bir panel açılır, tekr
 - Proje klasörünü taşırsan `kur.bat`'ı yeniden çalıştır ve eklentiyi yeni yerinden yükle.
 - YouTube değişip indirme bozulursa yardımcı, `yt-dlp`'yi kendisi güncelleyip bir kez daha dener.
 - Canlı yayın, gizli, üyelere özel, yaş sınırlı ve kopya korumalı videolar desteklenmez.
-- YouTube'un şartları izinsiz indirmeye karşıdır; yalnızca kullanma hakkın olan videoları indir.
+
+## Yasal kullanım
+
+Yalnızca sana ait, izin aldığın veya lisansı izin veren videoları indir; başkalarının içeriğini izinsiz paylaşma. YouTube'un şartları izinsiz indirmeyi kısıtlar. Kullanımdan sen sorumlusun.
 
 ## Kaldırma
 
