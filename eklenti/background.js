@@ -31,12 +31,7 @@ chrome.runtime.onConnect.addListener((panel) => {
     const reason = chrome.runtime.lastError?.message ?? "";
     if (!finished) {
       const missing = /not found|forbidden/i.test(reason);
-      tell({
-        type: "error",
-        text: missing
-          ? "Yardımcı program bulunamadı. yardimci klasöründeki kur.bat dosyasını çalıştır."
-          : `Yardımcı program beklenmedik şekilde kapandı. ${reason}`,
-      });
+      tell({ type: "error", key: missing ? "hostMissing" : "hostClosed", params: { reason } });
     }
     if (panelOpen) panel.disconnect();
   });

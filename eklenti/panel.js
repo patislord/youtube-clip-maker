@@ -20,6 +20,7 @@ button.go { color: #fff; background: #d9001b; }
 button.go:hover { background: #b80017; }
 button:disabled, input:disabled, select:disabled { opacity: .5; cursor: default; }
 :focus-visible { outline: 2px solid #3ea6ff; outline-offset: 1px; }
+.language { margin-left: auto; }
 p { margin: 8px 0 0; color: var(--dim); font-weight: 400; font-variant-numeric: tabular-nums; }
 p.error { color: #d9001b; }
 :host-context(html[dark]) p.error { color: #ff8080; }
@@ -37,23 +38,35 @@ function el(tag, props = {}, ...children) {
   return node;
 }
 
+// Dil değişince güncellenecek metinler: [öğe, özellik, anahtar]
+const translated = [];
+function localize(node, key, property = "textContent") {
+  translated.push([node, property, key]);
+  return node;
+}
+const button = (key, props = {}) => localize(el("button", { type: "button", ...props }), key);
+const option = (value, key) => localize(el("option", { value }), key);
+const field = (key, control) => el("label", {}, localize(el("span"), key), control);
+
 const host = el("div", { id: "yt-klip-alici", hidden: true });
 const startInput = el("input", { type: "text", placeholder: "0:00", autocomplete: "off" });
 const endInput = el("input", { type: "text", placeholder: "0:30", autocomplete: "off" });
-const startNow = el("button", { type: "button", textContent: "Şu an", title: "Başlangıcı videonun şu anki yerine ayarla" });
-const endNow = el("button", { type: "button", textContent: "Şu an", title: "Bitişi videonun şu anki yerine ayarla" });
-const format = el("select", {},
-  el("option", { value: "original", textContent: "Orijinal" }),
-  el("option", { value: "vertical", textContent: "Dikey 9:16" }));
+const startNow = localize(button("now"), "startNowTitle", "title");
+const endNow = localize(button("now"), "endNowTitle", "title");
+const format = el("select", {}, option("original", "original"), option("vertical", "vertical"));
 const quality = el("select", {},
   el("option", { value: "1080", textContent: "1080p" }),
   el("option", { value: "720", textContent: "720p" }),
-  el("option", { value: "best", textContent: "En yüksek" }));
+  option("best", "best"));
 const crop = el("input", { type: "range", min: 0, max: 100, value: 50 });
-const cropLabel = el("label", { hidden: true }, "Kırpma yeri", crop);
-const go = el("button", { type: "submit", className: "go", textContent: "Klibi indir" });
-const cancel = el("button", { type: "button", textContent: "İptal", hidden: true });
-const showButton = el("button", { type: "button", textContent: "Klasörde göster", hidden: true });
+const cropLabel = field("crop", crop);
+cropLabel.hidden = true;
+const go = button("download", { type: "submit", className: "go" });
+const cancel = button("cancel", { hidden: true });
+const showButton = button("show", { hidden: true });
+const languageSelect = localize(el("select", { className: "language" },
+  el("option", { value: "tr", textContent: "TR" }),
+  el("option", { value: "en", textContent: "EN" })), "language", "ariaLabel");
 const status = el("p");
 status.setAttribute("role", "status");
 const bar = el("progress", { max: 1, value: 0, hidden: true });
@@ -61,15 +74,14 @@ const canvas = el("canvas", { hidden: true });
 const form = el("form", {},
   el("main", {},
     el("div", { className: "row" },
-      el("div", { className: "group" }, el("label", {}, "Başlangıç", startInput), startNow),
-      el("div", { className: "group" }, el("label", {}, "Bitiş", endInput), endNow),
-      el("label", {}, "Format", format), el("label", {}, "Kalite", quality), cropLabel, go, cancel, showButton),
+      el("div", { className: "group" }, field("start", startInput), startNow),
+      el("div", { className: "group" }, field("end", endInput), endNow),
+      field("format", format), field("quality", quality), cropLabel, go, cancel, showButton, languageSelect),
     status, bar),
   canvas);
 host.attachShadow({ mode: "open" }).append(el("style", { textContent: CSS_TEXT }), form);
 
-const DISCONNECTED_TEXT = "Eklentiyle bağlantı koptu. Sayfayı yenileyip tekrar dene.";
-
+let shown = { key: "enterTimes" }; // ekrandaki durum yazısı
 let job = null; // süren indirmenin arka plan bağlantısı
 let savedFile = null;
 let currentId = null;
@@ -79,27 +91,35 @@ const videoId = () =>
 const isVertical = () => format.value === "vertical";
 const cropX = () => crop.value / 100;
 
-function say(text, isError = false) {
+function say(key, params, isError = false) {
+  shown = { key, params, isError };
+  const text = t(key, params);
   if (status.textContent !== text) status.textContent = text;
   status.className = isError ? "error" : "";
+}
+
+function setLanguage(value) {
+  if (value in STRINGS) language = value;
+  languageSelect.value = language;
+  form.lang = language;
+  for (const [node, property, key] of translated) node[property] = t(key);
+  say(shown.key, shown.params, shown.isError);
 }
 
 function readRange() {
   const start = parseTime(startInput.value);
   const end = parseTime(endInput.value);
-  if (start === null || end === null) return { error: "Başlangıç ve bitişi 1:23 biçiminde yaz." };
-  if (end <= start) return { error: "Bitiş, başlangıçtan sonra olmalı." };
+  if (start === null || end === null) return { error: "badTime" };
+  if (end <= start) return { error: "badOrder" };
   return { start, end };
 }
 
 function describe() {
   if (job) return;
-  if (!startInput.value || !endInput.value) {
-    return say("Klibin başlangıcını ve bitişini yaz.");
-  }
+  if (!startInput.value || !endInput.value) return say("enterTimes");
   const range = readRange();
-  if (range.error) return say(range.error, true);
-  say(`Klip süresi ${formatTime(range.end - range.start)}.`);
+  if (range.error) return say(range.error, {}, true);
+  say("length", { length: formatTime(range.end - range.start) });
 }
 
 function preview() {
@@ -121,35 +141,35 @@ function setBusy(busy) {
 
 function makeClip() {
   const range = readRange();
-  if (range.error) return say(range.error, true);
+  if (range.error) return say(range.error, {}, true);
 
   let port;
   try {
     port = chrome.runtime.connect();
   } catch {
-    return say(DISCONNECTED_TEXT, true); // eklenti yeniden yüklenmiş, sayfa eski
+    return say("disconnected", {}, true); // eklenti yeniden yüklenmiş, sayfa eski
   }
   job = port;
   showButton.hidden = true;
   setBusy(true);
-  say("Başlatılıyor…");
+  say("starting");
   bar.removeAttribute("value"); // oran gelene kadar belirsiz ilerleme
 
   port.onMessage.addListener((message) => {
     if (job !== port) return; // iptal edilmiş eski indirme
-    if (message.type === "status") say(message.text);
+    if (message.type === "status") say(message.key, message.params);
     else if (message.type === "progress") {
       bar.value = message.ratio;
-      say(`İndiriliyor, %${Math.floor(message.ratio * 100)}`);
+      say("downloading", { percent: Math.floor(message.ratio * 100) });
     } else if (message.type === "done") {
       savedFile = message.file;
-      const size = (message.size / 1e6).toFixed(1).replace(".", ",");
-      endJob(`İndirildi: ${message.name} (${message.quality}p, ${size} MB)`);
+      const size = Math.round(message.size / 1e5) / 10;
+      endJob("done", { name: message.name, quality: message.quality, size });
       showButton.hidden = false;
-    } else if (message.type === "error") endJob(message.text, true);
+    } else if (message.type === "error") endJob(message.key, message.params, true);
   });
   port.onDisconnect.addListener(() => {
-    if (job === port) endJob(DISCONNECTED_TEXT, true);
+    if (job === port) endJob("disconnected", {}, true);
   });
   port.postMessage({
     type: "clip",
@@ -162,21 +182,21 @@ function makeClip() {
   });
 }
 
-function endJob(text, isError = false) {
+function endJob(key, params, isError = false) {
   job = null;
   setBusy(false);
-  say(text, isError);
+  say(key, params, isError);
 }
 
 function cancelJob() {
   if (!job) return;
   job.postMessage({ type: "cancel" });
-  endJob("Klip iptal edildi.");
+  endJob("cancelled");
 }
 
 function showSavedFile() {
   const port = chrome.runtime.connect();
-  port.onMessage.addListener((message) => message.type === "error" && say(message.text, true));
+  port.onMessage.addListener((message) => message.type === "error" && say(message.key, message.params, true));
   port.postMessage({ type: "show", file: savedFile });
 }
 
@@ -200,6 +220,10 @@ format.addEventListener("change", () => {
   preview();
 });
 crop.addEventListener("input", preview);
+languageSelect.addEventListener("change", () => {
+  setLanguage(languageSelect.value);
+  chrome.storage?.local.set({ language });
+});
 // Panelde yazarken YouTube kısayolları (rakamla sarma vb.) çalışmasın.
 for (const type of ["keydown", "keyup", "keypress"]) {
   host.addEventListener(type, (e) => e.stopPropagation());
@@ -228,6 +252,8 @@ function refresh() {
   if (below && host.parentElement !== below) below.prepend(host);
   preview();
 }
+setLanguage(language);
+chrome.storage.local.get("language").then((saved) => setLanguage(saved.language));
 setInterval(refresh, 500);
 document.addEventListener("yt-navigate-finish", refresh);
 refresh();

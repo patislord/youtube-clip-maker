@@ -1,0 +1,5 @@
+{
+  "name": { "message": "YouTube Clip Maker" },
+  "description": { "message": "Enter a start and end time on a YouTube video and download that section in original or vertical 9:16 format." },
+  "tooltip": { "message": "Open / close the clip panel" }
+}

@@ -2,11 +2,11 @@
 
 **English** | [Türkçe](#türkçe)
 
-![The clip panel under the YouTube player](docs/panel.png)
+![The clip panel under the YouTube player](docs/panel-en.png)
 
 A Microsoft Edge / Google Chrome extension for Windows that downloads just the part of a YouTube video you want. Type a start and end time under the video, and that section is saved as an MP4 in your Downloads folder.
 
-The interface is in Turkish.
+The interface is available in English and Turkish. Switch with the **EN / TR** menu in the panel; your choice is remembered.
 
 > **Legal use only:** Download only videos you own, have permission to use, or that are licensed for reuse. See [Legal use](#legal-use).
 
@@ -40,9 +40,9 @@ If you move the folder later, run `kur.bat` again and load the extension from it
 ## Usage
 
 1. Open a YouTube video and click the extension icon. The panel appears under the player.
-2. Enter **Başlangıç** (start) and **Bitiş** (end), or press **Şu an** (now) to use the current position.
-3. Choose **Format** and **Kalite** (quality). For vertical clips, **Kırpma yeri** moves the crop left or right.
-4. Click **Klibi indir** (download clip). **Klasörde göster** then shows the file in Explorer.
+2. Enter **Start** and **End**, or press **Now** to use the current position.
+3. Choose **Format** and **Quality**. For vertical clips, **Crop position** moves the crop left or right.
+4. Click **Download clip**. **Show in folder** then shows the file in Explorer.
 
 ## How it works
 
@@ -51,6 +51,7 @@ A browser extension cannot easily fetch and merge YouTube's separate audio and v
 | Part | Role |
 |---|---|
 | `eklenti/panel.js` | The panel shown under the player |
+| `eklenti/i18n.js` | English and Turkish interface text |
 | `eklenti/time.js` | Time parsing and formatting |
 | `eklenti/background.js` | Connects the panel to the helper through native messaging |
 | `yardimci/host.js` | Local helper: finds the streams with yt-dlp, then cuts, crops and encodes with ffmpeg |
@@ -60,8 +61,8 @@ The helper is installed to `%LOCALAPPDATA%\YouTubeKlipAlici`. It runs only while
 
 ## Troubleshooting
 
-- **"Yardımcı program bulunamadı"** (helper not found): run `yardimci\kur.bat` again.
-- **"YouTube'un reklam süresi bekleniyor"** (waiting for the ad period): this is normal. On videos with ads, YouTube only opens the file after a few seconds.
+- **"Helper not found":** run `yardimci\kur.bat` again.
+- **"Waiting for YouTube's ad period":** this is normal. On videos with ads, YouTube only opens the file after a few seconds.
 - **Downloads stop working after a YouTube change:** the helper updates yt-dlp and retries once when a lookup fails. If that does not help, delete `yt-dlp.exe` from the helper folder and run `kur.bat` again.
 
 ## Limitations
@@ -91,6 +92,8 @@ This project is not affiliated with YouTube or Google. This section is general i
 
 # Türkçe
 
+![YouTube oynatıcısının altındaki klip paneli](docs/panel.png)
+
 YouTube videosunun yalnızca istediğin bölümünü indiren, Windows için Microsoft Edge / Google Chrome eklentisi. Videonun altındaki panele başlangıç ve bitişi yazarsın, o aralık MP4 olarak İndirilenler klasörüne kaydedilir.
 
 ## Özellikler
@@ -100,6 +103,7 @@ YouTube videosunun yalnızca istediğin bölümünü indiren, Windows için Micr
 - Orijinal görüntü veya Shorts, Reels ve TikTok için dikey 9:16; kırpma yeri ayarlanabilir
 - 1080p, 720p veya en yüksek kalite (4K dahil; dikey klip en fazla 1080x1920)
 - Sekmeyi kapatsan bile indirme arkada tamamlanır
+- Türkçe ve İngilizce arayüz; panelin sağındaki **TR / EN** menüsünden değişir
 
 ## Kurulum
 

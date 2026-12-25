@@ -1,0 +1,5 @@
+{
+  "name": { "message": "YouTube Klip Alıcı" },
+  "description": { "message": "YouTube videosunda başlangıç ve bitişi yaz, o aralığı yatay veya 9:16 dikey video olarak indir." },
+  "tooltip": { "message": "Klip panelini aç / kapat" }
+}

@@ -15,6 +15,9 @@ let child = null;
 let tempFile = null;
 let closing = false;
 
+// Mesajı, eklentideki i18n.js anahtarıdır.
+class ClipError extends Error {}
+
 function send(message) {
   const body = Buffer.from(JSON.stringify(message));
   const size = Buffer.alloc(4);
@@ -35,7 +38,7 @@ function run(file, args, onStdout) {
     child.on("close", (code) => {
       child = null;
       if (code === 0) resolve(stdout);
-      else reject(new Error(stderr.trim() || `${path.basename(file)} ${code} koduyla kapandı`));
+      else reject(new Error(stderr.trim() || `${path.basename(file)} exit code ${code}`));
     });
   });
 }
@@ -48,7 +51,7 @@ function validate(job) {
     typeof job.vertical === "boolean" &&
     job.cropX >= 0 && job.cropX <= 1 &&
     QUALITIES.includes(job.quality);
-  if (!ok) throw new Error("Geçersiz istek.");
+  if (!ok) throw new ClipError("badRequest");
 }
 
 async function getInfo({ videoId, quality }) {
@@ -64,21 +67,22 @@ async function getInfo({ videoId, quality }) {
   } catch (error) {
     if (closing || knownError(error.message)) throw error;
     // YouTube değişmiş olabilir: yt-dlp'nin yenisi varsa güncelleyip bir kez daha dene.
-    send({ type: "status", text: "yt-dlp güncelleniyor…" });
+    send({ type: "status", key: "updating" });
     await run(YTDLP, ["--ignore-config", "-U"]).catch(() => {});
     return JSON.parse(await run(YTDLP, args));
   }
 }
 
+// yt-dlp ve ffmpeg çıktısını i18n.js anahtarına çevirir.
 function knownError(text) {
-  if (/403 Forbidden/.test(text)) return "YouTube dosyayı vermedi (403). Biraz sonra tekrar dene.";
-  if (/private video/i.test(text)) return "Bu video gizli.";
-  if (/confirm your age|age-restricted/i.test(text)) return "Yaş sınırlı video indirilemiyor.";
-  if (/members-only|join this channel/i.test(text)) return "Bu video yalnızca kanal üyelerine açık.";
-  if (/not a bot/i.test(text)) return "YouTube şu an indirmeye izin vermiyor. Bir süre sonra tekrar dene.";
-  if (/DRM/.test(text)) return "Bu video kopya korumalı, indirilemez.";
-  if (/video (is )?unavailable|not available/i.test(text)) return "Video kullanılamıyor.";
-  if (/getaddrinfo|timed out|Unable to connect/i.test(text)) return "İnternet bağlantısı kurulamadı.";
+  if (/403 Forbidden/.test(text)) return "forbidden";
+  if (/private video/i.test(text)) return "private";
+  if (/confirm your age|age-restricted/i.test(text)) return "age";
+  if (/members-only|join this channel/i.test(text)) return "members";
+  if (/not a bot/i.test(text)) return "blocked";
+  if (/DRM/.test(text)) return "drm";
+  if (/video (is )?unavailable|not available/i.test(text)) return "unavailable";
+  if (/getaddrinfo|timed out|Unable to connect/i.test(text)) return "network";
   return null;
 }
 
@@ -112,7 +116,7 @@ async function waitUntilAvailable(formats) {
   const opensAt = Math.max(0, ...formats.map((format) => format.available_at ?? 0)) * 1000;
   const delay = opensAt - Date.now() + 500;
   if (!opensAt || delay <= 0) return;
-  send({ type: "status", text: `YouTube'un reklam süresi bekleniyor (${Math.ceil(delay / 1000)} sn)…` });
+  send({ type: "status", key: "adWait", params: { seconds: Math.ceil(delay / 1000) } });
   await new Promise((resolve) => setTimeout(resolve, delay));
 }
 
@@ -127,10 +131,10 @@ async function makeClip(job) {
 }
 
 async function downloadClip(job) {
-  send({ type: "status", text: "Video aranıyor…" });
+  send({ type: "status", key: "searching" });
   const info = await getInfo(job);
-  if (info.is_live || info.live_status === "is_live") throw new Error("Canlı yayından klip alınamaz.");
-  if (info.duration && job.start >= info.duration) throw new Error("Başlangıç, videonun süresinden sonra.");
+  if (info.is_live || info.live_status === "is_live") throw new ClipError("live");
+  if (info.duration && job.start >= info.duration) throw new ClipError("pastEnd");
   const end = info.duration ? Math.min(job.end, info.duration) : job.end;
   const length = end - job.start;
 
@@ -170,7 +174,7 @@ async function downloadClip(job) {
 function showFile(file) {
   const full = path.resolve(String(file));
   if (path.dirname(full) !== path.resolve(config.downloads) || !fs.existsSync(full)) {
-    throw new Error("Dosya artık İndirilenler klasöründe değil.");
+    throw new ClipError("fileGone");
   }
   spawn("explorer.exe", [`/select,"${full}"`], { windowsVerbatimArguments: true, detached: true, stdio: "ignore" }).unref();
 }
@@ -183,11 +187,12 @@ async function handle(message) {
   try {
     if (message.type === "clip") await makeClip(message);
     else if (message.type === "show") showFile(message.file);
-    else throw new Error("Bilinmeyen istek.");
+    else throw new ClipError("badRequest");
   } catch (error) {
     if (closing) return;
-    const lines = error.message.split("\n").filter(Boolean);
-    send({ type: "error", text: knownError(error.message) ?? (lines.at(-1) ?? "Bilinmeyen hata").slice(0, 300) });
+    const key = error instanceof ClipError ? error.message : knownError(error.message);
+    const text = error.message.split("\n").filter(Boolean).at(-1)?.slice(0, 300);
+    send(key ? { type: "error", key } : { type: "error", key: "raw", params: { text } });
   }
   cleanUp();
   process.stdout.end(() => process.exit(0));

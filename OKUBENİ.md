@@ -15,6 +15,8 @@ Eklenti simgesine basınca YouTube videosunun altında bir panel açılır, tekr
 2. Format ve kaliteyi seç. Dikey 9:16'da **Kırpma yeri** görüntüyü sola veya sağa kaydırır; dikey klip en fazla 1080x1920 olur.
 3. **Klibi indir**'e bas. İndirme sürerken videoyu izleyebilir ya da sekmeyi kapatabilirsin.
 
+Panelin dilini sağdaki **TR / EN** menüsünden değiştirebilirsin, seçimin hatırlanır.
+
 ## Bilinmesi gerekenler
 
 - Proje klasörünü taşırsan `kur.bat`'ı yeniden çalıştır ve eklentiyi yeni yerinden yükle.

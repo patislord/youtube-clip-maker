@@ -6,32 +6,35 @@ $ProgressPreference = 'SilentlyContinue'
 $name = 'com.youtube_klip_alici'
 $target = Join-Path $env:LOCALAPPDATA 'YouTubeKlipAlici'
 $extension = Join-Path (Split-Path $PSScriptRoot) 'eklenti'
+# Windows dili Türkçe değilse İngilizce yazar.
+$turkish = (Get-UICulture).TwoLetterISOLanguageName -eq 'tr'
+function Get-Text($tr, $en) { if ($turkish) { $tr } else { $en } }
 $utf8 = New-Object Text.UTF8Encoding $false
 
 $node = (Get-Command node.exe -ErrorAction SilentlyContinue).Source
-if (-not $node) { throw 'Node.js bulunamadı. https://nodejs.org adresinden kurup tekrar dene.' }
+if (-not $node) { throw (Get-Text 'Node.js bulunamadı. https://nodejs.org adresinden kurup tekrar dene.' 'Node.js was not found. Install it from https://nodejs.org and try again.') }
 
 function Get-Verified($url, $sumsUrl, $file) {
     $asset = Split-Path $url -Leaf
     $sums = (New-Object Net.WebClient).DownloadString($sumsUrl)
     $line = $sums -split "`n" | Where-Object { $_.Trim() -match ('^\S+\s+\*?' + [regex]::Escape($asset) + '$') } | Select-Object -First 1
-    if (-not $line) { throw "$asset için doğrulama kodu bulunamadı." }
+    if (-not $line) { throw (Get-Text "$asset için doğrulama kodu bulunamadı." "No checksum was found for $asset.") }
     Invoke-WebRequest $url -OutFile $file -UseBasicParsing
     if ((Get-FileHash $file -Algorithm SHA256).Hash -ne ($line.Trim() -split '\s+')[0]) {
         Remove-Item $file
-        throw "$asset doğrulanamadı, silindi."
+        throw (Get-Text "$asset doğrulanamadı, silindi." "$asset failed verification and was deleted.")
     }
 }
 
 New-Item -ItemType Directory -Force $target | Out-Null
 
 if (-not (Test-Path "$target\yt-dlp.exe")) {
-    Write-Host 'yt-dlp indiriliyor...'
+    Write-Host (Get-Text 'yt-dlp indiriliyor...' 'Downloading yt-dlp...')
     $base = 'https://github.com/yt-dlp/yt-dlp/releases/latest/download'
     Get-Verified "$base/yt-dlp.exe" "$base/SHA2-256SUMS" "$target\yt-dlp.exe"
 }
 if (-not (Test-Path "$target\ffmpeg.exe")) {
-    Write-Host 'ffmpeg indiriliyor (yaklaşık 200 MB)...'
+    Write-Host (Get-Text 'ffmpeg indiriliyor (yaklaşık 200 MB)...' 'Downloading ffmpeg (about 200 MB)...')
     $base = 'https://github.com/yt-dlp/FFmpeg-Builds/releases/download/latest'
     $zip = "$target\ffmpeg.zip"
     Get-Verified "$base/ffmpeg-master-latest-win64-gpl.zip" "$base/checksums.sha256" $zip
@@ -65,4 +68,4 @@ foreach ($browser in 'Microsoft\Edge', 'Google\Chrome') {
     New-Item $key -Force | Out-Null
     Set-Item $key "$target\$name.json"
 }
-Write-Host "Kurulum tamam. Eklenti kimliği: $id"
+Write-Host (Get-Text "Kurulum tamam. Eklenti kimliği: $id" "Setup complete. Extension ID: $id")
