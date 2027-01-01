@@ -27,7 +27,7 @@ The interface is available in 10 languages: Deutsch, English, Español, Françai
 - 64-bit Windows (tested on Windows 11 with Edge)
 - Microsoft Edge or Google Chrome, version 116 or newer
 - [Node.js](https://nodejs.org), a current LTS release (tested with version 24)
-- About 200 MB of disk space for the helper (roughly 400 MB during setup)
+- About 100 MB of disk space for the helper (roughly 270 MB during setup)
 
 ## Installation
 

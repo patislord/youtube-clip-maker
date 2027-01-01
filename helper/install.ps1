@@ -36,19 +36,25 @@ if (-not (Test-Path "$target\yt-dlp.exe")) {
     Get-Verified "$base/yt-dlp.exe" "$base/SHA2-256SUMS" "$target\yt-dlp.exe"
 }
 if (-not (Test-Path "$target\ffmpeg.exe")) {
-    Write-Host (Get-Text 'ffmpeg indiriliyor (yaklaşık 200 MB)...' 'Downloading ffmpeg (about 200 MB)...')
+    Write-Host (Get-Text 'ffmpeg indiriliyor (yaklaşık 90 MB)...' 'Downloading ffmpeg (about 90 MB)...')
     $base = 'https://github.com/yt-dlp/FFmpeg-Builds/releases/download/latest'
     $zip = "$target\ffmpeg.zip"
-    Get-Verified "$base/ffmpeg-master-latest-win64-gpl.zip" "$base/checksums.sha256" $zip
+    Get-Verified "$base/ffmpeg-master-latest-win64-gpl-shared.zip" "$base/checksums.sha256" $zip
     Add-Type -AssemblyName System.IO.Compression.FileSystem
     $archive = [IO.Compression.ZipFile]::OpenRead($zip)
     try {
+        # ffmpeg.exe en son çıkar; yarıda kalan kurulum tamamlanmış sanılmaz.
+        foreach ($dll in $archive.Entries | Where-Object { $_.FullName -like '*/bin/*.dll' }) {
+            [IO.Compression.ZipFileExtensions]::ExtractToFile($dll, "$target\$($dll.Name)", $true)
+        }
         $entry = $archive.Entries | Where-Object { $_.Name -eq 'ffmpeg.exe' } | Select-Object -First 1
         [IO.Compression.ZipFileExtensions]::ExtractToFile($entry, "$target\ffmpeg.exe.part", $true)
     } finally { $archive.Dispose() }
     Move-Item "$target\ffmpeg.exe.part" "$target\ffmpeg.exe"
     Remove-Item $zip
 }
+# Windows'un program sıkıştırması: dosyalar aynı çalışır, diskte çok daha az yer kaplar. Desteklenmeyen diskte atlanır.
+Get-ChildItem "$target\*" -Include 'ffmpeg.exe', '*.dll' | ForEach-Object { compact.exe /c /exe:lzx $_.FullName | Out-Null }
 
 Copy-Item -LiteralPath "$PSScriptRoot\host.js" $target -Force
 [IO.File]::WriteAllText("$target\host.bat", "@echo off`r`nchcp 65001 >nul`r`n`"$node`" `"%~dp0host.js`"`r`n", $utf8)
