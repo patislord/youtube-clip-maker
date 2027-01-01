@@ -16,9 +16,9 @@ The interface is available in 10 languages: Deutsch, English, Español, Françai
 - Saves it as MP4 video, MP3 audio (192 kbps) or an animated GIF
 - Start and end times can be typed (`1:23`, `83`, `1:02:03`, `1:23.5`) or taken from the current playback position
 - Original aspect ratio, or vertical 9:16 for Shorts, Reels and TikTok, with an adjustable crop position and live preview
-- 1080p, 720p or the highest available quality, including 4K (vertical clips are at most 1080x1920)
+- MP4 quality from 144p to 2160p (4K), or the highest available; if a video doesn't have the chosen quality, the next lower one is used (vertical clips are at most 1080x1920)
 - H.264 + AAC video that plays almost everywhere
-- GIFs are up to 30 seconds long, 480 pixels on the longer side and 15 frames per second, to keep files small
+- GIFs up to 30 seconds long, from 144p to 1080p at 15 frames per second. Higher quality makes much larger files: 10 seconds is roughly 7 MB at 360p and 50 MB at 1080p
 - Downloads continue in the background, even if the tab is closed
 - The panel is toggled from the toolbar icon
 
@@ -106,7 +106,7 @@ YouTube videosunun yalnızca istediğin bölümünü indiren, Windows için Micr
 - MP4 video, MP3 ses (192 kbps) veya hareketli GIF (en fazla 30 saniye) olarak kaydeder
 - Süreleri elle yazabilir ya da **Şu an** düğmesiyle videodan alabilirsin
 - Orijinal görüntü veya Shorts, Reels ve TikTok için dikey 9:16; kırpma yeri ayarlanabilir
-- 1080p, 720p veya en yüksek kalite (4K dahil; dikey klip en fazla 1080x1920)
+- MP4'te 144p'den 2160p'ye (4K), GIF'te 144p'den 1080p'ye kadar kalite seçenekleri; videoda seçtiğin kalite yoksa bir altı iner (dikey klip en fazla 1080x1920)
 - Sekmeyi kapatsan bile indirme arkada tamamlanır
 - 10 dilde arayüz; tarayıcının diliyle açılır, paneldeki menüden değişir
 

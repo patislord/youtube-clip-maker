@@ -16,9 +16,9 @@ Eklenti simgesine basınca YouTube videosunun altında bir panel açılır, tekr
 
 1. Başlangıç ve bitişi yaz (`1:23`, `83`, `1:02:03`, `1:23.5`) ya da **Şu an** düğmesini kullan.
 2. Formatı seç:
-   - **MP4:** video. Görüntü biçimi ve kalite seçilebilir.
+   - **MP4:** video. Görüntü biçimi ve 144p ile 2160p (4K) arasında kalite seçilebilir; videoda o kalite yoksa bir altı iner.
    - **MP3:** yalnızca ses, 192 kbps.
-   - **GIF:** sessiz ve hareketli. En fazla 30 saniye, uzun kenarı 480 piksel, saniyede 15 kare.
+   - **GIF:** sessiz ve hareketli. En fazla 30 saniye, saniyede 15 kare, 144p ile 1080p arası. Kalite arttıkça dosya hızla büyür: 10 saniye 360p'de yaklaşık 7 MB, 1080p'de yaklaşık 50 MB.
 
    Dikey 9:16'da **Kırpma yeri** görüntüyü sola veya sağa kaydırır; dikey klip en fazla 1080x1920 olur.
 3. **Klibi indir**'e bas. İndirme sürerken videoyu izleyebilir ya da sekmeyi kapatabilirsin.

@@ -10,11 +10,13 @@ const config = JSON.parse(fs.readFileSync(path.join(__dirname, "config.json"), "
 const YTDLP = path.join(__dirname, "yt-dlp.exe");
 const FFMPEG = path.join(__dirname, "ffmpeg.exe");
 const FORMATS = ["mp4", "mp3", "gif"];
-const QUALITIES = ["best", "1080", "720"];
+const QUALITIES = ["best", "2160", "1440", "1080", "720", "480", "360", "240", "144"];
+const SIZES = [[1080, 1920], [720, 1280], [480, 854], [360, 640], [240, 426], [144, 256]]; // [kısa kenar, uzun kenar]
 const GIF_MAX_SECONDS = 30; // paneldeki sınırla aynı
+const GIF_MAX_QUALITY = 1080;
 
 let child = null;
-let tempFile = null;
+let tempDir = null;
 let closing = false;
 
 // Mesajı, eklentideki i18n.js anahtarıdır.
@@ -51,17 +53,22 @@ function validate(job) {
     Number.isFinite(job.start) && Number.isFinite(job.end) &&
     job.start >= 0 && job.end > job.start &&
     FORMATS.includes(job.format) &&
-    (job.format !== "gif" || job.end - job.start <= GIF_MAX_SECONDS + 0.001) &&
     typeof job.vertical === "boolean" &&
     job.cropX >= 0 && job.cropX <= 1 &&
-    QUALITIES.includes(job.quality);
+    QUALITIES.includes(job.quality) &&
+    (job.format !== "gif" || (job.end - job.start <= GIF_MAX_SECONDS + 0.001 && Number(job.quality) <= GIF_MAX_QUALITY));
   if (!ok) throw new ClipError("badRequest");
 }
 
 // yt-dlp'nin hangi akışları seçeceği.
-function streamArgs({ format, quality }) {
+function streamArgs({ format, quality, vertical }) {
   if (format === "mp3") return ["-f", "ba/b"];
-  if (format === "gif") return ["-f", "bv*[dynamic_range=SDR]/bv*/b", "-S", "res:480"];
+  if (format === "gif") {
+    // Dikey kırpma görüntünün üçte birini alır; bulanık büyütme olmasın diye bir üst kalite indirilir.
+    const [, long] = SIZES.find(([short]) => short === Number(quality));
+    const source = vertical ? QUALITIES.findLast((value) => Number(value) >= long) : quality;
+    return ["-f", "bv*[dynamic_range=SDR]/bv*/b", "-S", `res:${source}`];
+  }
   return ["-f", "bv*[dynamic_range=SDR]+ba/bv*+ba/b", ...(quality === "best" ? [] : ["-S", `res:${quality}`])];
 }
 
@@ -116,28 +123,38 @@ function targetPath(title, start, end, extension) {
   }
 }
 
-function videoFilter({ format, vertical, cropX }, { width, height }) {
-  const crop = vertical
+function cropFilter({ vertical, cropX }) {
+  return vertical
     ? `crop=w='min(iw,ih*9/16)':h='min(ih,iw*16/9)':x='(iw-ow)*${cropX}':y='(ih-oh)/2'`
     : "crop=trunc(iw/2)*2:trunc(ih/2)*2";
-  if (format === "gif") {
-    // GIF hızla büyür: uzun kenar en çok 480 piksel, saniyede 15 kare, renkler klibe özel 256'lık paletten.
-    return `${crop},fps=15,scale=w='min(480,iw)':h='min(480,ih)':force_original_aspect_ratio=decrease:flags=lanczos,setsar=1,` +
-      "split[a][b];[a]palettegen[p];[b][p]paletteuse=dither=bayer:bayer_scale=5";
-  }
-  if (!vertical) return `${crop},setsar=1`;
-  const size = Math.min(width, height) >= 1080 ? "1080:1920" : "720:1280";
-  return `${crop},scale=${size},setsar=1`;
 }
 
-// Seçilen biçim için ffmpeg'in çıktı ayarları.
+// Dikey klibin boyutu: sınırı ve kaynağın kalitesini aşmayan en büyük standart boyut.
+function verticalSize(limit, { width, height }) {
+  return SIZES.find(([short]) => short <= Math.min(limit, width, height)) ?? SIZES.at(-1);
+}
+
+function videoFilter(job, source) {
+  const scale = job.vertical ? `scale=${verticalSize(1080, source).join(":")},` : "";
+  return `${cropFilter(job)},${scale}setsar=1`;
+}
+
+// GIF seçilen kaliteye sığdırılır, küçük kaynak büyütülmez.
+function gifSize(job, source) {
+  const limit = Number(job.quality);
+  if (job.vertical) return verticalSize(limit, source);
+  const [short, long] = SIZES.find(([short]) => short === limit);
+  const { width, height } = source;
+  const scale = Math.min(1, short / Math.min(width, height), long / Math.max(width, height));
+  return [width, height].map((side) => Math.round((side * scale) / 2) * 2);
+}
+
+// MP4 ve MP3 için ffmpeg'in çıktı ayarları.
 function outputArgs(job, formats) {
   if (job.format === "mp3") return ["-map", "0:a:0", "-c:a", "libmp3lame", "-b:a", "192k"];
-  const filter = videoFilter(job, formats[0]);
-  if (job.format === "gif") return ["-map", "0:v:0", "-vf", filter];
   return [
     "-map", "0:v:0", "-map", `${formats.length - 1}:a:0?`,
-    "-vf", filter,
+    "-vf", videoFilter(job, formats[0]),
     "-c:v", "libx264", "-preset", "veryfast", "-crf", "18", "-pix_fmt", "yuv420p",
     "-c:a", "aac", "-b:a", "192k", "-movflags", "+faststart",
   ];
@@ -162,6 +179,29 @@ async function makeClip(job) {
   }
 }
 
+// ffmpeg'i çalıştırır, ilerlemesini panele bildirir.
+async function encode(args, length, key) {
+  send({ type: "progress", ratio: 0, key });
+  await run(FFMPEG, ["-hide_banner", "-loglevel", "error", "-nostdin", "-y", "-progress", "pipe:1", ...args], (text) => {
+    const times = [...text.matchAll(/out_time_us=(\d+)/g)];
+    if (times.length) send({ type: "progress", ratio: Math.min(1, times.at(-1)[1] / 1e6 / length), key });
+  });
+}
+
+// Önce küçültülmüş kareler ile klibe özel 256 renklik palet, sonra GIF çıkar.
+// Tek adımda yapılsaydı ffmpeg bütün kareleri bellekte tutardı.
+async function encodeGif(job, size, inputs, output, length) {
+  const frames = path.join(tempDir, "frames.mkv");
+  const palette = path.join(tempDir, "palette.png");
+  await encode([
+    ...inputs,
+    "-filter_complex", `[0:v:0]${cropFilter(job)},fps=15,scale=${size.join(":")}:flags=lanczos,setsar=1,split[v][c];[c]palettegen[p]`,
+    "-map", "[v]", "-c:v", "libx264rgb", "-preset", "ultrafast", "-qp", "0", frames, // kayıpsız
+    "-map", "[p]", "-frames:v", "1", "-update", "1", palette,
+  ], length);
+  await encode(["-i", frames, "-i", palette, "-lavfi", "paletteuse=dither=bayer:bayer_scale=5", output], length, "makingGif");
+}
+
 async function downloadClip(job) {
   send({ type: "status", key: "searching" });
   const info = await getInfo(job);
@@ -180,26 +220,19 @@ async function downloadClip(job) {
     return [...chunks, "-headers", headers, "-ss", String(job.start), "-t", String(length), "-i", format.url];
   });
 
-  fs.mkdirSync(path.join(__dirname, "temp"), { recursive: true });
-  tempFile = path.join(__dirname, "temp", `${process.pid}.${job.format}`);
-  // GIF paleti ancak bütün kareler inince çıkar, o yüzden oran verilemez.
-  const gif = job.format === "gif";
-  send(gif ? { type: "status", key: "makingGif" } : { type: "progress", ratio: 0 });
-  await run(FFMPEG, [
-    "-hide_banner", "-loglevel", "error", "-nostdin", "-y",
-    ...inputs,
-    ...outputArgs(job, formats),
-    "-progress", "pipe:1", tempFile,
-  ], (text) => {
-    if (gif) return;
-    const times = [...text.matchAll(/out_time_us=(\d+)/g)];
-    if (times.length) send({ type: "progress", ratio: Math.min(1, times.at(-1)[1] / 1e6 / length) });
-  });
+  tempDir = path.join(__dirname, "temp", String(process.pid));
+  fs.mkdirSync(tempDir, { recursive: true });
+  const output = path.join(tempDir, `clip.${job.format}`);
+  let size = [formats[0].width, formats[0].height];
+  if (job.format === "gif") {
+    size = gifSize(job, formats[0]);
+    await encodeGif(job, size, inputs, output, length);
+  } else await encode([...inputs, ...outputArgs(job, formats), output], length);
 
   const file = targetPath(info.title, job.start, end, job.format);
   // Farklı sürücüde olabileceği için taşımak yerine kopyala.
-  fs.copyFileSync(tempFile, file, fs.constants.COPYFILE_EXCL);
-  const quality = job.format === "mp4" ? Math.min(formats[0].width, formats[0].height) : null;
+  fs.copyFileSync(output, file, fs.constants.COPYFILE_EXCL);
+  const quality = job.format === "mp3" ? null : Math.min(...size);
   send({ type: "done", file, name: path.basename(file), size: fs.statSync(file).size, quality });
 }
 
@@ -212,7 +245,7 @@ function showFile(file) {
 }
 
 function cleanUp() {
-  if (tempFile) fs.rmSync(tempFile, { force: true, maxRetries: 10, retryDelay: 100 });
+  if (tempDir) fs.rmSync(tempDir, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
 }
 
 async function handle(message) {

@@ -60,8 +60,15 @@ const plainOption = ([value, textContent]) => el("option", { value, textContent 
 const format = el("select", {}, ...[["mp4", "MP4"], ["mp3", "MP3"], ["gif", "GIF"]].map(plainOption));
 const aspect = el("select", {}, option("original", "original"), option("vertical", "vertical"));
 const aspectLabel = field("aspect", aspect);
-const quality = el("select", {}, ...[["1080", "1080p"], ["720", "720p"]].map(plainOption), option("best", "best"));
+const resolutions = (...values) => values.map((value) => plainOption([value, `${value}p${value === "2160" ? " (4K)" : ""}`]));
+const quality = el("select", {}, option("best", "best"), ...resolutions("2160", "1440", "1080", "720", "480", "360", "240", "144"));
+quality.value = "1080";
 const qualityLabel = field("quality", quality);
+// GIF dosyaları çok hızlı büyüdüğü için kendi, daha kısa kalite listesi var.
+const gifQuality = el("select", {}, ...resolutions("1080", "720", "480", "360", "240", "144"));
+gifQuality.value = "360";
+const gifQualityLabel = field("quality", gifQuality);
+gifQualityLabel.hidden = true;
 const crop = el("input", { type: "range", min: 0, max: 100, value: 50 });
 const cropLabel = field("crop", crop);
 cropLabel.hidden = true;
@@ -78,7 +85,7 @@ const form = el("form", {},
     el("div", { className: "row" },
       el("div", { className: "group" }, field("start", startInput), startNow),
       el("div", { className: "group" }, field("end", endInput), endNow),
-      field("format", format), aspectLabel, qualityLabel, cropLabel, go, cancel, showButton),
+      field("format", format), aspectLabel, qualityLabel, gifQualityLabel, cropLabel, go, cancel, showButton),
     el("div", { className: "row footer" }, status, languageSelect),
     bar),
   canvas);
@@ -131,6 +138,7 @@ function updateFields() {
   const hasPicture = format.value !== "mp3";
   aspectLabel.hidden = !hasPicture;
   qualityLabel.hidden = format.value !== "mp4";
+  gifQualityLabel.hidden = format.value !== "gif";
   canvas.hidden = cropLabel.hidden = !hasPicture || !isVertical();
   preview();
 }
@@ -147,7 +155,7 @@ function preview() {
 }
 
 function setBusy(busy) {
-  for (const node of [startInput, endInput, startNow, endNow, format, aspect, quality, crop, go]) node.disabled = busy;
+  for (const node of [startInput, endInput, startNow, endNow, format, aspect, quality, gifQuality, crop, go]) node.disabled = busy;
   go.hidden = busy;
   cancel.hidden = bar.hidden = !busy;
 }
@@ -170,10 +178,12 @@ function makeClip() {
 
   port.onMessage.addListener((message) => {
     if (job !== port) return; // iptal edilmiş eski indirme
-    if (message.type === "status") say(message.key, message.params);
-    else if (message.type === "progress") {
+    if (message.type === "status") {
+      bar.removeAttribute("value");
+      say(message.key, message.params);
+    } else if (message.type === "progress") {
       bar.value = message.ratio;
-      say("downloading", { percent: Math.floor(message.ratio * 100) });
+      say(message.key ?? "downloading", { percent: Math.floor(message.ratio * 100) });
     } else if (message.type === "done") {
       savedFile = message.file;
       const { name, quality } = message;
@@ -193,7 +203,7 @@ function makeClip() {
     format: format.value,
     vertical: isVertical(),
     cropX: cropX(),
-    quality: quality.value,
+    quality: (format.value === "gif" ? gifQuality : quality).value,
   });
 }
 
