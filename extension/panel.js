@@ -20,13 +20,16 @@ button.go { color: #fff; background: #d9001b; }
 button.go:hover { background: #b80017; }
 button:disabled, input:disabled, select:disabled { opacity: .5; cursor: default; }
 :focus-visible { outline: 2px solid #3ea6ff; outline-offset: 1px; }
-.language { margin-left: auto; }
-p { margin: 8px 0 0; color: var(--dim); font-weight: 400; font-variant-numeric: tabular-nums; }
+.footer { flex-wrap: nowrap; margin-top: 8px; }
+.footer select { height: 28px; }
+p { flex: 1; min-width: 0; margin: 0; overflow-wrap: anywhere; color: var(--dim); font-weight: 400; font-variant-numeric: tabular-nums; }
 p.error { color: #d9001b; }
 :host-context(html[dark]) p.error { color: #ff8080; }
 progress { display: block; width: 100%; height: 4px; margin-top: 8px; accent-color: #d9001b; }
 canvas { height: 128px; border-radius: 6px; background: #000; }
 `;
+
+const GIF_MAX_SECONDS = 30; // yardımcıdaki sınırla aynı
 
 const getPlayer = () => document.querySelector("#movie_player");
 const getVideo = () => getPlayer()?.querySelector("video") ?? null;
@@ -48,25 +51,24 @@ const button = (key, props = {}) => localize(el("button", { type: "button", ...p
 const option = (value, key) => localize(el("option", { value }), key);
 const field = (key, control) => el("label", {}, localize(el("span"), key), control);
 
-const host = el("div", { id: "yt-klip-alici", hidden: true });
+const host = el("div", { id: "yt-clip-maker", hidden: true });
 const startInput = el("input", { type: "text", placeholder: "0:00", autocomplete: "off" });
 const endInput = el("input", { type: "text", placeholder: "0:30", autocomplete: "off" });
 const startNow = localize(button("now"), "startNowTitle", "title");
 const endNow = localize(button("now"), "endNowTitle", "title");
-const format = el("select", {}, option("original", "original"), option("vertical", "vertical"));
-const quality = el("select", {},
-  el("option", { value: "1080", textContent: "1080p" }),
-  el("option", { value: "720", textContent: "720p" }),
-  option("best", "best"));
+const plainOption = ([value, textContent]) => el("option", { value, textContent });
+const format = el("select", {}, ...[["mp4", "MP4"], ["mp3", "MP3"], ["gif", "GIF"]].map(plainOption));
+const aspect = el("select", {}, option("original", "original"), option("vertical", "vertical"));
+const aspectLabel = field("aspect", aspect);
+const quality = el("select", {}, ...[["1080", "1080p"], ["720", "720p"]].map(plainOption), option("best", "best"));
+const qualityLabel = field("quality", quality);
 const crop = el("input", { type: "range", min: 0, max: 100, value: 50 });
 const cropLabel = field("crop", crop);
 cropLabel.hidden = true;
 const go = button("download", { type: "submit", className: "go" });
 const cancel = button("cancel", { hidden: true });
 const showButton = button("show", { hidden: true });
-const languageSelect = localize(el("select", { className: "language" },
-  el("option", { value: "tr", textContent: "TR" }),
-  el("option", { value: "en", textContent: "EN" })), "language", "ariaLabel");
+const languageSelect = localize(el("select", {}, ...Object.entries(LANGUAGES).map(plainOption)), "language", "ariaLabel");
 const status = el("p");
 status.setAttribute("role", "status");
 const bar = el("progress", { max: 1, value: 0, hidden: true });
@@ -76,8 +78,9 @@ const form = el("form", {},
     el("div", { className: "row" },
       el("div", { className: "group" }, field("start", startInput), startNow),
       el("div", { className: "group" }, field("end", endInput), endNow),
-      field("format", format), field("quality", quality), cropLabel, go, cancel, showButton, languageSelect),
-    status, bar),
+      field("format", format), aspectLabel, qualityLabel, cropLabel, go, cancel, showButton),
+    el("div", { className: "row footer" }, status, languageSelect),
+    bar),
   canvas);
 host.attachShadow({ mode: "open" }).append(el("style", { textContent: CSS_TEXT }), form);
 
@@ -88,7 +91,7 @@ let currentId = null;
 
 const videoId = () =>
   location.pathname === "/watch" ? new URLSearchParams(location.search).get("v") : null;
-const isVertical = () => format.value === "vertical";
+const isVertical = () => aspect.value === "vertical";
 const cropX = () => crop.value / 100;
 
 function say(key, params, isError = false) {
@@ -111,6 +114,7 @@ function readRange() {
   const end = parseTime(endInput.value);
   if (start === null || end === null) return { error: "badTime" };
   if (end <= start) return { error: "badOrder" };
+  if (format.value === "gif" && end - start > GIF_MAX_SECONDS + 0.001) return { error: "gifTooLong" };
   return { start, end };
 }
 
@@ -118,8 +122,17 @@ function describe() {
   if (job) return;
   if (!startInput.value || !endInput.value) return say("enterTimes");
   const range = readRange();
-  if (range.error) return say(range.error, {}, true);
+  if (range.error) return say(range.error, { seconds: GIF_MAX_SECONDS }, true);
   say("length", { length: formatTime(range.end - range.start) });
+}
+
+// Yalnızca seçilen biçimde işe yarayan ayarlar görünür.
+function updateFields() {
+  const hasPicture = format.value !== "mp3";
+  aspectLabel.hidden = !hasPicture;
+  qualityLabel.hidden = format.value !== "mp4";
+  canvas.hidden = cropLabel.hidden = !hasPicture || !isVertical();
+  preview();
 }
 
 function preview() {
@@ -134,14 +147,14 @@ function preview() {
 }
 
 function setBusy(busy) {
-  for (const node of [startInput, endInput, startNow, endNow, format, quality, crop, go]) node.disabled = busy;
+  for (const node of [startInput, endInput, startNow, endNow, format, aspect, quality, crop, go]) node.disabled = busy;
   go.hidden = busy;
   cancel.hidden = bar.hidden = !busy;
 }
 
 function makeClip() {
   const range = readRange();
-  if (range.error) return say(range.error, {}, true);
+  if (range.error) return say(range.error, { seconds: GIF_MAX_SECONDS }, true);
 
   let port;
   try {
@@ -163,8 +176,9 @@ function makeClip() {
       say("downloading", { percent: Math.floor(message.ratio * 100) });
     } else if (message.type === "done") {
       savedFile = message.file;
-      const size = Math.round(message.size / 1e5) / 10;
-      endJob("done", { name: message.name, quality: message.quality, size });
+      const { name, quality } = message;
+      const size = Math.max(1, Math.round(message.size / 1e5)) / 10;
+      endJob(quality ? "done" : "doneFile", { name, quality, size });
       showButton.hidden = false;
     } else if (message.type === "error") endJob(message.key, message.params, true);
   });
@@ -176,6 +190,7 @@ function makeClip() {
     videoId: currentId,
     start: range.start,
     end: range.end,
+    format: format.value,
     vertical: isVertical(),
     cropX: cropX(),
     quality: quality.value,
@@ -216,9 +231,10 @@ for (const [button, input] of [[startNow, startInput], [endNow, endInput]]) {
   input.addEventListener("input", describe);
 }
 format.addEventListener("change", () => {
-  canvas.hidden = cropLabel.hidden = !isVertical();
-  preview();
+  updateFields();
+  describe(); // GIF'in süre sınırı var
 });
+aspect.addEventListener("change", updateFields);
 crop.addEventListener("input", preview);
 languageSelect.addEventListener("change", () => {
   setLanguage(languageSelect.value);

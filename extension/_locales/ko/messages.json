@@ -1,0 +1,5 @@
+{
+  "name": { "message": "YouTube Clip Maker" },
+  "description": { "message": "YouTube 동영상에서 원하는 구간을 원본 또는 세로 9:16 비율의 MP4, MP3, GIF로 저장합니다." },
+  "tooltip": { "message": "클립 패널 열기/닫기" }
+}

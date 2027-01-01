@@ -1,0 +1,5 @@
+{
+  "name": { "message": "YouTube Klip Alıcı" },
+  "description": { "message": "YouTube videosunun seçtiğin bölümünü MP4, MP3 veya GIF olarak, orijinal ya da 9:16 dikey biçimde indir." },
+  "tooltip": { "message": "Klip panelini aç / kapat" }
+}

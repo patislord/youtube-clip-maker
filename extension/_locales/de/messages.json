@@ -1,0 +1,5 @@
+{
+  "name": { "message": "YouTube Clip Maker" },
+  "description": { "message": "Lade den gewählten Abschnitt eines YouTube-Videos als MP4, MP3 oder GIF herunter, im Original oder im Hochformat 9:16." },
+  "tooltip": { "message": "Clip-Panel öffnen / schließen" }
+}

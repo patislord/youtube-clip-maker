@@ -1,7 +1,7 @@
 // Panel ile bilgisayardaki yardımcı program arasında köprü kurar.
 "use strict";
 
-const HOST = "com.youtube_klip_alici";
+const HOST = "com.youtube_clip_maker";
 
 chrome.action.onClicked.addListener((tab) => {
   // YouTube dışındaki sekmelerde alıcı yoktur, hata yok sayılır.

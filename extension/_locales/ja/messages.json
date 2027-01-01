@@ -1,0 +1,5 @@
+{
+  "name": { "message": "YouTube Clip Maker" },
+  "description": { "message": "YouTube動画の選択した範囲を、元の縦横比または縦長9:16で、MP4・MP3・GIFとして保存します。" },
+  "tooltip": { "message": "クリップパネルを開く／閉じる" }
+}

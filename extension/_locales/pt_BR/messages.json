@@ -1,0 +1,5 @@
+{
+  "name": { "message": "YouTube Clip Maker" },
+  "description": { "message": "Baixe o trecho que você escolher de um vídeo do YouTube em MP4, MP3 ou GIF, no formato original ou vertical 9:16." },
+  "tooltip": { "message": "Abrir / fechar o painel de clipes" }
+}

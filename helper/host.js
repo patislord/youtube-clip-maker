@@ -1,5 +1,5 @@
 // Eklentinin konuştuğu yerel yardımcı (native messaging).
-// Adresleri yt-dlp bulur, ffmpeg yalnızca istenen aralığı indirip MP4 yapar.
+// Adresleri yt-dlp bulur, ffmpeg yalnızca istenen aralığı indirip MP4, MP3 veya GIF yapar.
 "use strict";
 
 const { spawn } = require("node:child_process");
@@ -9,7 +9,9 @@ const path = require("node:path");
 const config = JSON.parse(fs.readFileSync(path.join(__dirname, "config.json"), "utf8").replace(/^\uFEFF/, ""));
 const YTDLP = path.join(__dirname, "yt-dlp.exe");
 const FFMPEG = path.join(__dirname, "ffmpeg.exe");
+const FORMATS = ["mp4", "mp3", "gif"];
 const QUALITIES = ["best", "1080", "720"];
+const GIF_MAX_SECONDS = 30; // paneldeki sınırla aynı
 
 let child = null;
 let tempFile = null;
@@ -48,19 +50,27 @@ function validate(job) {
     /^[\w-]{11}$/.test(job.videoId) &&
     Number.isFinite(job.start) && Number.isFinite(job.end) &&
     job.start >= 0 && job.end > job.start &&
+    FORMATS.includes(job.format) &&
+    (job.format !== "gif" || job.end - job.start <= GIF_MAX_SECONDS + 0.001) &&
     typeof job.vertical === "boolean" &&
     job.cropX >= 0 && job.cropX <= 1 &&
     QUALITIES.includes(job.quality);
   if (!ok) throw new ClipError("badRequest");
 }
 
-async function getInfo({ videoId, quality }) {
+// yt-dlp'nin hangi akışları seçeceği.
+function streamArgs({ format, quality }) {
+  if (format === "mp3") return ["-f", "ba/b"];
+  if (format === "gif") return ["-f", "bv*[dynamic_range=SDR]/bv*/b", "-S", "res:480"];
+  return ["-f", "bv*[dynamic_range=SDR]+ba/bv*+ba/b", ...(quality === "best" ? [] : ["-S", `res:${quality}`])];
+}
+
+async function getInfo(job) {
   const args = [
     "--ignore-config", "--no-playlist", "--no-warnings", "--encoding", "utf-8",
     "--js-runtimes", `node:${process.execPath}`,
-    "-f", "bv*[dynamic_range=SDR]+ba/bv*+ba/b",
-    ...(quality === "best" ? [] : ["-S", `res:${quality}`]),
-    "-J", "--", `https://www.youtube.com/watch?v=${videoId}`,
+    ...streamArgs(job),
+    "-J", "--", `https://www.youtube.com/watch?v=${job.videoId}`,
   ];
   try {
     return JSON.parse(await run(YTDLP, args));
@@ -81,7 +91,8 @@ function knownError(text) {
   if (/members-only|join this channel/i.test(text)) return "members";
   if (/not a bot/i.test(text)) return "blocked";
   if (/DRM/.test(text)) return "drm";
-  if (/video (is )?unavailable|not available/i.test(text)) return "unavailable";
+  // "Requested format is not available" buraya girmez: o, yt-dlp'nin eskidiğini gösterir ve güncelleme ister.
+  if (/video (is )?(unavailable|not available)/i.test(text)) return "unavailable";
   if (/getaddrinfo|timed out|Unable to connect/i.test(text)) return "network";
   return null;
 }
@@ -96,19 +107,40 @@ function formatTime(seconds) {
   return tenths % 10 ? `${base},${tenths % 10}` : base;
 }
 
-function targetPath(title, start, end) {
+function targetPath(title, start, end, extension) {
   const safe = title.replace(/[\\/:*?"<>|\p{Cc}]+/gu, " ").replace(/\s+/g, " ").trim();
-  const base = `${[...safe].slice(0, 100).join("").trim() || "klip"} [${formatTime(start)}-${formatTime(end)}]`;
+  const base = `${[...safe].slice(0, 100).join("").trim() || "clip"} [${formatTime(start)}-${formatTime(end)}]`;
   for (let i = 1; ; i++) {
-    const file = path.join(config.downloads, `${base}${i > 1 ? ` (${i})` : ""}.mp4`);
+    const file = path.join(config.downloads, `${base}${i > 1 ? ` (${i})` : ""}.${extension}`);
     if (!fs.existsSync(file)) return file;
   }
 }
 
-function videoFilter({ vertical, cropX }, { width, height }) {
-  if (!vertical) return "crop=trunc(iw/2)*2:trunc(ih/2)*2,setsar=1";
+function videoFilter({ format, vertical, cropX }, { width, height }) {
+  const crop = vertical
+    ? `crop=w='min(iw,ih*9/16)':h='min(ih,iw*16/9)':x='(iw-ow)*${cropX}':y='(ih-oh)/2'`
+    : "crop=trunc(iw/2)*2:trunc(ih/2)*2";
+  if (format === "gif") {
+    // GIF hızla büyür: uzun kenar en çok 480 piksel, saniyede 15 kare, renkler klibe özel 256'lık paletten.
+    return `${crop},fps=15,scale=w='min(480,iw)':h='min(480,ih)':force_original_aspect_ratio=decrease:flags=lanczos,setsar=1,` +
+      "split[a][b];[a]palettegen[p];[b][p]paletteuse=dither=bayer:bayer_scale=5";
+  }
+  if (!vertical) return `${crop},setsar=1`;
   const size = Math.min(width, height) >= 1080 ? "1080:1920" : "720:1280";
-  return `crop=w='min(iw,ih*9/16)':h='min(ih,iw*16/9)':x='(iw-ow)*${cropX}':y='(ih-oh)/2',scale=${size},setsar=1`;
+  return `${crop},scale=${size},setsar=1`;
+}
+
+// Seçilen biçim için ffmpeg'in çıktı ayarları.
+function outputArgs(job, formats) {
+  if (job.format === "mp3") return ["-map", "0:a:0", "-c:a", "libmp3lame", "-b:a", "192k"];
+  const filter = videoFilter(job, formats[0]);
+  if (job.format === "gif") return ["-map", "0:v:0", "-vf", filter];
+  return [
+    "-map", "0:v:0", "-map", `${formats.length - 1}:a:0?`,
+    "-vf", filter,
+    "-c:v", "libx264", "-preset", "veryfast", "-crf", "18", "-pix_fmt", "yuv420p",
+    "-c:a", "aac", "-b:a", "192k", "-movflags", "+faststart",
+  ];
 }
 
 // Reklamlı videolarda YouTube, dosya adresini reklam süresi dolunca açar; erken istek 403 alır.
@@ -139,7 +171,7 @@ async function downloadClip(job) {
   const length = end - job.start;
 
   const formats = info.requested_formats ?? [info];
-  const video = formats[0];
+  if (job.format === "mp3" && formats[0].acodec === "none") throw new ClipError("noAudio");
   await waitUntilAvailable(formats);
   const inputs = formats.flatMap((format) => {
     const headers = Object.entries(format.http_headers ?? {}).map(([k, v]) => `${k}: ${v}\r\n`).join("");
@@ -148,27 +180,27 @@ async function downloadClip(job) {
     return [...chunks, "-headers", headers, "-ss", String(job.start), "-t", String(length), "-i", format.url];
   });
 
-  fs.mkdirSync(path.join(__dirname, "gecici"), { recursive: true });
-  tempFile = path.join(__dirname, "gecici", `${process.pid}.mp4`);
-  send({ type: "progress", ratio: 0 });
+  fs.mkdirSync(path.join(__dirname, "temp"), { recursive: true });
+  tempFile = path.join(__dirname, "temp", `${process.pid}.${job.format}`);
+  // GIF paleti ancak bütün kareler inince çıkar, o yüzden oran verilemez.
+  const gif = job.format === "gif";
+  send(gif ? { type: "status", key: "makingGif" } : { type: "progress", ratio: 0 });
   await run(FFMPEG, [
     "-hide_banner", "-loglevel", "error", "-nostdin", "-y",
     ...inputs,
-    "-map", "0:v:0", "-map", `${formats.length - 1}:a:0?`,
-    "-vf", videoFilter(job, video),
-    "-c:v", "libx264", "-preset", "veryfast", "-crf", "18", "-pix_fmt", "yuv420p",
-    "-c:a", "aac", "-b:a", "192k", "-movflags", "+faststart",
+    ...outputArgs(job, formats),
     "-progress", "pipe:1", tempFile,
   ], (text) => {
+    if (gif) return;
     const times = [...text.matchAll(/out_time_us=(\d+)/g)];
     if (times.length) send({ type: "progress", ratio: Math.min(1, times.at(-1)[1] / 1e6 / length) });
   });
 
-  const file = targetPath(info.title, job.start, end);
+  const file = targetPath(info.title, job.start, end, job.format);
   // Farklı sürücüde olabileceği için taşımak yerine kopyala.
   fs.copyFileSync(tempFile, file, fs.constants.COPYFILE_EXCL);
-  const shortSide = Math.min(video.width, video.height);
-  send({ type: "done", file, name: path.basename(file), size: fs.statSync(file).size, quality: shortSide });
+  const quality = job.format === "mp4" ? Math.min(formats[0].width, formats[0].height) : null;
+  send({ type: "done", file, name: path.basename(file), size: fs.statSync(file).size, quality });
 }
 
 function showFile(file) {

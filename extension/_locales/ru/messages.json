@@ -1,0 +1,5 @@
+{
+  "name": { "message": "YouTube Clip Maker" },
+  "description": { "message": "Скачивайте выбранный фрагмент видео с YouTube в MP4, MP3 или GIF, в исходном или вертикальном формате 9:16." },
+  "tooltip": { "message": "Открыть / закрыть панель клипов" }
+}
